@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="MonoFlash">
     <title>MonoFlash — by Akand</title>
@@ -12,6 +13,7 @@
         const WORKER_URL = 'https://monoflash.wasif-akand08.workers.dev';
         const GOOGLE_CLIENT_ID = '208843850946-7b8e2ghgmn5rtj5gm6jjt2b35v2l38pi.apps.googleusercontent.com';
     </script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap');
@@ -715,26 +717,10 @@
 <div id="onboarding">
     <div class="onboarding-modal">
         <div class="onboarding-title">Welcome to MonoFlash</div>
-        <div class="onboarding-subtitle">Your personal flashcard companion with cloud sync</div>
-        <div class="onboarding-input-group">
-            <label class="onboarding-label">Sync Device ID</label>
-            <input type="text" id="onboarding-device-id" class="onboarding-input" placeholder="e.g., my-phone-123" maxlength="50">
-            <div class="onboarding-info">Leave blank to auto-generate • Use the same ID on all your devices to sync</div>
-        </div>
-        <div class="onboarding-divider">or</div>
-        <button type="button" class="google-signin-btn" id="google-signin-btn" onclick="signInWithGoogle()">
-            <svg viewBox="0 0 18 18" aria-hidden="true">
-                <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.26-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.71-1.57 2.68-3.89 2.68-6.62z"/>
-                <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.81.55-1.84.87-3.04.87-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/>
-                <path fill="#FBBC05" d="M3.97 10.72A5.41 5.41 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.05l3.01-2.33z"/>
-                <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.34l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
-            </svg>
-            <span>Sign in with Google</span>
-        </button>
+        <div class="onboarding-subtitle">Sign in to sync your flashcards securely across all your devices</div>
+        <div id="google-signin-button" style="display:flex;justify-content:center;width:100%;"></div>
+        <button type="button" class="google-signin-btn" id="google-signin-btn" onclick="signInWithGoogle()">Retry Google Sign-in</button>
         <div class="google-signin-status" id="google-signin-status" role="status" aria-live="polite"></div>
-        <div class="onboarding-buttons">
-            <button class="onboarding-btn onboarding-btn-primary" onclick="completeOnboarding()">Get Started</button>
-        </div>
     </div>
 </div>
 
@@ -789,9 +775,9 @@
             <button class="sync-btn" style="margin-bottom:0;flex:1;" onclick="readDatabase()" id="read-btn">
                 <span id="read-text">📖 Read Database</span>
             </button>
-            <button class="sync-btn" style="margin-bottom:0;width:48px;flex:none;font-size:1.2rem;padding:12px 0;" onclick="changeSyncId()" title="Change Device ID">🔗</button>
+            <button class="sync-btn" style="margin-bottom:0;width:48px;flex:none;font-size:1.2rem;padding:12px 0;" onclick="signOutGoogle()" title="Sign out">↪</button>
         </div>
-        <div class="device-id">ID: <span id="current-device-id">…</span></div>
+        <div class="device-id">Account: <span id="current-device-id">…</span></div>
         <div class="sync-help" id="sync-help">Offline mode - sync loads on demand</div>
     </div>
 </aside>
@@ -1066,8 +1052,16 @@ document.addEventListener('copy', function(e){
     }
 });
 
-// ── DEVICE ID & ONBOARDING ────────────────────────────────────────────
-function hasCompletedOnboarding() { return localStorage.getItem('monoFlashOnboardingComplete') === 'true'; }
+// ── GOOGLE ACCOUNT & ONBOARDING ───────────────────────────────────────
+function getGoogleProfile() {
+    try { return JSON.parse(localStorage.getItem('monoFlashGoogleProfile') || 'null'); }
+    catch (error) { return null; }
+}
+function getAccountEmail() {
+    var profile = getGoogleProfile();
+    return profile && profile.email ? String(profile.email).trim().toLowerCase() : '';
+}
+function hasCompletedOnboarding() { return !!getAccountEmail(); }
 function showOnboarding() { var m=document.getElementById('onboarding'); if(m) m.classList.add('show'); }
 function hideOnboarding() { var m=document.getElementById('onboarding'); if(m) m.classList.remove('show'); }
 function copyTextToClipboard(text) {
@@ -1136,10 +1130,10 @@ function handleCardFaceClick(e) {
     flipCard();
 }
 function completeOnboarding() {
-    var input = document.getElementById('onboarding-device-id');
-    var deviceId = input.value.trim();
-    if (!deviceId) deviceId = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2,9);
-    localStorage.setItem('monoFlashDeviceId', deviceId);
+    if (!getAccountEmail()) {
+        setGoogleSignInStatus('Please sign in with Google to continue.', 'error');
+        return;
+    }
     localStorage.setItem('monoFlashOnboardingComplete', 'true');
     hideOnboarding();
     location.reload();
@@ -1156,9 +1150,10 @@ function handleGoogleCredential(response) {
         var payload = JSON.parse(decodeURIComponent(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')).split('').map(function(c) {
             return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
         }).join('')));
+        if (!payload.email) throw new Error('Google account email is unavailable');
         localStorage.setItem('monoFlashGoogleProfile', JSON.stringify({
             name: payload.name || '',
-            email: payload.email || '',
+            email: String(payload.email).trim().toLowerCase(),
             picture: payload.picture || ''
         }));
         setGoogleSignInStatus('Signed in successfully', 'success');
@@ -1173,35 +1168,72 @@ function signInWithGoogle() {
         return;
     }
     if (window.google && window.google.accounts && window.google.accounts.id) {
-        window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential });
-        window.google.accounts.id.prompt();
+        if (!initializeGoogleSignIn()) return;
+        window.google.accounts.id.prompt(function(notification) {
+            if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+                setGoogleSignInStatus('Use the Google sign-in button above.', '');
+            }
+        });
         return;
     }
     setGoogleSignInStatus('Loading Google sign-in…', '');
-    var existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (!existing) {
-        var script = document.createElement('script');
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.defer = true;
-        script.onload = signInWithGoogle;
-        script.onerror = function() { setGoogleSignInStatus('Could not load Google sign-in.', 'error'); };
-        document.head.appendChild(script);
-    } else {
-        existing.onload = signInWithGoogle;
+    var attempts = 0;
+    var retryTimer = setInterval(function() {
+        attempts++;
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+            clearInterval(retryTimer);
+            initializeGoogleSignIn();
+            setGoogleSignInStatus('Google sign-in is ready.', 'success');
+        } else if (attempts >= 10) {
+            clearInterval(retryTimer);
+            setGoogleSignInStatus('Could not load Google sign-in. Check your internet connection and the approved browser origin.', 'error');
+        }
+    }, 500);
+}
+var googleSignInInitialized = false;
+function initializeGoogleSignIn() {
+    if (!GOOGLE_CLIENT_ID || !window.google || !window.google.accounts || !window.google.accounts.id) return false;
+    if (!googleSignInInitialized) {
+        window.google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            callback: handleGoogleCredential,
+            auto_select: false
+        });
+        googleSignInInitialized = true;
     }
+    var buttonContainer = document.getElementById('google-signin-button');
+    if (buttonContainer && !buttonContainer.hasChildNodes()) {
+        window.google.accounts.id.renderButton(buttonContainer, {
+            type: 'standard',
+            theme: 'outline',
+            size: 'large',
+            text: 'signin_with',
+            shape: 'pill',
+            width: 280
+        });
+    }
+    return true;
 }
-function getDeviceId() {
-    var id = localStorage.getItem('monoFlashDeviceId');
-    if (!id) { id = 'device_' + Date.now() + '_' + Math.random().toString(36).substr(2,9); localStorage.setItem('monoFlashDeviceId', id); }
-    return id;
+var googleSignInLoadAttempts = 0;
+var googleSignInLoadTimer = setInterval(function() {
+    googleSignInLoadAttempts++;
+    if (initializeGoogleSignIn()) {
+        clearInterval(googleSignInLoadTimer);
+    } else if (googleSignInLoadAttempts >= 20) {
+        clearInterval(googleSignInLoadTimer);
+        setGoogleSignInStatus('Google sign-in could not load. Check your connection and approved browser origin.', 'error');
+    }
+}, 500);
+function signOutGoogle() {
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+        window.google.accounts.id.disableAutoSelect();
+    }
+    localStorage.removeItem('monoFlashGoogleProfile');
+    localStorage.removeItem('monoFlashOnboardingComplete');
+    location.reload();
 }
-var DEVICE_ID = getDeviceId();
-document.getElementById('current-device-id').textContent = DEVICE_ID;
-function changeSyncId() {
-    var n = prompt('Enter a Sync Name (same on all devices):', DEVICE_ID);
-    if (n && n.trim()) { localStorage.setItem('monoFlashDeviceId', n.trim()); alert('Linked! Reloading…'); location.reload(); }
-}
+var ACCOUNT_EMAIL = getAccountEmail();
+document.getElementById('current-device-id').textContent = ACCOUNT_EMAIL;
 
 // ── SYNC UI ────────────────────────────────────────────────────────────
 var CIRC = 2 * Math.PI * 9;
@@ -1215,22 +1247,11 @@ function setRing(pct) { pringFill.style.strokeDashoffset = CIRC*(1-pct/100); }
 
 // ── DATA ───────────────────────────────────────────────────────────────
 // All local data (cards, SRS, bookmarks, daily streak log) is namespaced
-// per Sync/Device ID, so switching IDs on this device gives a fully
-// separate local copy instead of sharing one cache across IDs.
-function idKey(base) { return base + '_' + DEVICE_ID; }
+// by the signed-in Google account email.
+function idKey(base) { return base + '_' + ACCOUNT_EMAIL; }
 function loadIdScoped(base, fallback) {
     var raw = localStorage.getItem(idKey(base));
     if (raw) return JSON.parse(raw);
-    // One-time bootstrap migration for pre-existing installs: whichever ID
-    // happens to load first after this update claims the old shared key,
-    // then it's deleted — so any *other* ID switched to later starts with
-    // a clean, separate copy instead of also inheriting the old one.
-    var legacy = localStorage.getItem(base);
-    if (legacy) {
-        localStorage.removeItem(base);
-        localStorage.setItem(idKey(base), legacy);
-        return JSON.parse(legacy);
-    }
     return fallback;
 }
 var cardContent = loadIdScoped('monoFlashCardContent', {});
@@ -1505,14 +1526,19 @@ window.addEventListener('pagehide', function(){
 });
 
 async function pushToCloud() {
+    if (!ACCOUNT_EMAIL) {
+        setDot('error');
+        syncHelpEl.textContent = 'Sign in with Google to sync';
+        return false;
+    }
     setDot('syncing'); setRing(20);
     syncTextEl.textContent = 'Pushing...';
     syncHelpEl.textContent = 'Uploading to Cloudflare...';
     try {
         setRing(50);
-        var response = await fetch(WORKER_URL+'?deviceId='+encodeURIComponent(DEVICE_ID), {
+        var response = await fetch(WORKER_URL+'?accountId='+encodeURIComponent(ACCOUNT_EMAIL)+'&deviceId='+encodeURIComponent(ACCOUNT_EMAIL), {
             method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({cardContent,srsData,bookmarks,dailyLog})
+            body: JSON.stringify({accountEmail:ACCOUNT_EMAIL,cardContent,srsData,bookmarks,dailyLog})
         });
         setRing(70);
         var result = await response.json();
@@ -1530,7 +1556,7 @@ async function pushToCloud() {
 }
 function manualSync() { pushToCloud(); }
 // Auto-push triggered on full lesson completion. Reuses the sidebar sync
-// pipeline (so DEVICE_ID/online state/dot all stay consistent), and mirrors
+// pipeline (so the Google account state/dot all stay consistent), and mirrors
 // status into the summary modal if it's visible.
 function autoPushAfterLesson() {
     var statusEl = document.getElementById('summary-sync-status');
@@ -1546,13 +1572,18 @@ function autoPushAfterLesson() {
     });
 }
 async function readDatabase() {
+    if (!ACCOUNT_EMAIL) {
+        syncHelpEl.textContent = 'Sign in with Google to sync';
+        setDot('error');
+        return false;
+    }
     var btn = document.getElementById('read-text');
     btn.textContent = '⏳ Downloading...';
     syncHelpEl.textContent = 'Fetching from Cloudflare...';
     setDot('syncing'); setRing(20);
     try {
         setRing(40);
-        var response = await fetch(WORKER_URL+'?deviceId='+encodeURIComponent(DEVICE_ID));
+        var response = await fetch(WORKER_URL+'?accountId='+encodeURIComponent(ACCOUNT_EMAIL)+'&deviceId='+encodeURIComponent(ACCOUNT_EMAIL));
         setRing(60);
         var result = await response.json();
         if (!response.ok) throw new Error(result.error||'Download failed');
@@ -3499,7 +3530,7 @@ function exportFullBackup() {
         var lessons=getLessons(s,t);
         for (var ln in lessons){ totalLessons++; totalCards+=lessons[ln].length; }
     }
-    var backup={version:2,exportDate:new Date().toISOString(),deviceId:DEVICE_ID,cardContent,metadata:{totalSubjects:Object.keys(cardContent).length,totalLessons,totalCards}};
+    var backup={version:2,exportDate:new Date().toISOString(),accountEmail:ACCOUNT_EMAIL,cardContent,metadata:{totalSubjects:Object.keys(cardContent).length,totalLessons,totalCards}};
     var ts=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
     var a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
