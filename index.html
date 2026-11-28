@@ -10,6 +10,7 @@
 
     <script>
         const WORKER_URL = 'https://monoflash.wasif-akand08.workers.dev';
+        const GOOGLE_CLIENT_ID = '208843850946-7b8e2ghgmn5rtj5gm6jjt2b35v2l38pi.apps.googleusercontent.com';
     </script>
 
     <style>
@@ -339,6 +340,15 @@
         .onboarding-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,255,255,.1);}
         .onboarding-input::placeholder{color:var(--dimmer);}
         .onboarding-buttons{display:flex;gap:12px;flex-direction:column;}
+        .onboarding-divider{display:flex;align-items:center;gap:12px;margin:-4px 0 20px;color:var(--dimmer);font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.6px;}
+        .onboarding-divider::before,.onboarding-divider::after{content:'';flex:1;height:1px;background:var(--border-b);}
+        .google-signin-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px 16px;margin-top:0;border-radius:10px;border:1px solid #dadce0;background:#fff;color:#3c4043;cursor:pointer;font-size:.9rem;font-weight:600;font-family:inherit;transition:all .2s cubic-bezier(.4,0,.2,1);}
+        .google-signin-btn:hover{background:#f8f9fa;border-color:#c5c9ce;transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.35);}
+        .google-signin-btn:active{transform:translateY(0) scale(.99);}
+        .google-signin-btn svg{width:18px;height:18px;flex-shrink:0;}
+        .google-signin-status{min-height:18px;margin:10px 0 0;font-size:.75rem;color:var(--dimmer);line-height:1.4;}
+        .google-signin-status.error{color:#ff8a7a;}
+        .google-signin-status.success{color:#62d68c;}
         .onboarding-btn{padding:13px 20px;border-radius:10px;border:1px solid var(--border-b);background:var(--surface);color:#fff;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1);font-size:.9rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;}
         .onboarding-btn:hover{transform:translateY(-2px);background:var(--surface-el);box-shadow:0 6px 20px rgba(0,0,0,.9);border-color:var(--accent);}
         .onboarding-btn-primary{background:linear-gradient(135deg,#fff 0%,#ccc 100%);color:#000;border:none;box-shadow:0 4px 16px rgba(255,255,255,.1);}
@@ -711,6 +721,17 @@
             <input type="text" id="onboarding-device-id" class="onboarding-input" placeholder="e.g., my-phone-123" maxlength="50">
             <div class="onboarding-info">Leave blank to auto-generate • Use the same ID on all your devices to sync</div>
         </div>
+        <div class="onboarding-divider">or</div>
+        <button type="button" class="google-signin-btn" id="google-signin-btn" onclick="signInWithGoogle()">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+                <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.26-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.71-1.57 2.68-3.89 2.68-6.62z"/>
+                <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.81.55-1.84.87-3.04.87-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/>
+                <path fill="#FBBC05" d="M3.97 10.72A5.41 5.41 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.05l3.01-2.33z"/>
+                <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.34l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
+            </svg>
+            <span>Sign in with Google</span>
+        </button>
+        <div class="google-signin-status" id="google-signin-status" role="status" aria-live="polite"></div>
         <div class="onboarding-buttons">
             <button class="onboarding-btn onboarding-btn-primary" onclick="completeOnboarding()">Get Started</button>
         </div>
@@ -1122,6 +1143,53 @@ function completeOnboarding() {
     localStorage.setItem('monoFlashOnboardingComplete', 'true');
     hideOnboarding();
     location.reload();
+}
+function setGoogleSignInStatus(message, type) {
+    var status = document.getElementById('google-signin-status');
+    if (!status) return;
+    status.textContent = message;
+    status.className = 'google-signin-status' + (type ? ' ' + type : '');
+}
+function handleGoogleCredential(response) {
+    try {
+        var parts = response.credential.split('.');
+        var payload = JSON.parse(decodeURIComponent(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')).split('').map(function(c) {
+            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+        }).join('')));
+        localStorage.setItem('monoFlashGoogleProfile', JSON.stringify({
+            name: payload.name || '',
+            email: payload.email || '',
+            picture: payload.picture || ''
+        }));
+        setGoogleSignInStatus('Signed in successfully', 'success');
+        setTimeout(completeOnboarding, 400);
+    } catch (error) {
+        setGoogleSignInStatus('Google sign-in could not be completed.', 'error');
+    }
+}
+function signInWithGoogle() {
+    if (!GOOGLE_CLIENT_ID) {
+        setGoogleSignInStatus('Google sign-in needs an OAuth client ID in GOOGLE_CLIENT_ID.', 'error');
+        return;
+    }
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+        window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential });
+        window.google.accounts.id.prompt();
+        return;
+    }
+    setGoogleSignInStatus('Loading Google sign-in…', '');
+    var existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (!existing) {
+        var script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        script.onload = signInWithGoogle;
+        script.onerror = function() { setGoogleSignInStatus('Could not load Google sign-in.', 'error'); };
+        document.head.appendChild(script);
+    } else {
+        existing.onload = signInWithGoogle;
+    }
 }
 function getDeviceId() {
     var id = localStorage.getItem('monoFlashDeviceId');
